@@ -6,27 +6,34 @@ pub enum OrderType {
 
 #[derive(Debug)]
 pub struct Order {
-    order_type: OrderType,
-    volume: u64,
-    price: u64,
+    pub order_type: OrderType,
+    pub volume: u64,
+    pub price: u64,
+    pub time: i64,
+}
+
+#[derive(Debug)]
+pub struct Price {
+    pub amount: u64,
+    pub orders: Vec<Order>,
 }
 
 #[derive(Debug)]
 pub struct OrderBook {
-    bids: Vec<Order>,
-    asks: Vec<Order>,
+    pub bids: Vec<Price>,
+    pub asks: Vec<Price>,
 }
 
 impl OrderBook {
-    fn binary_insert(orders: &mut Vec<Order>, order: Order, desc: bool) {
+    fn add_new_price(prices: &mut Vec<Price>, price: Price, desc: bool) {
         let mut left = 0;
-        let mut right = orders.len();
+        let mut right = prices.len();
 
         if desc {
             while left < right {
                 let mid = (left + right) / 2;
 
-                if orders[mid].price < order.price {
+                if prices[mid].amount < price.amount {
                     right = mid;
                 } else {
                     left = mid + 1;
@@ -36,7 +43,7 @@ impl OrderBook {
             while left < right {
                 let mid = (left + right) / 2;
 
-                if orders[mid].price > order.price {
+                if prices[mid].amount > price.amount {
                     right = mid;
                 } else {
                     left = mid + 1;
@@ -44,7 +51,7 @@ impl OrderBook {
             }
         }
 
-        orders.insert(left, order);
+        prices.insert(left, price);
     }
 
     pub fn new() -> Self {
@@ -57,62 +64,82 @@ impl OrderBook {
                 if order.volume == 0 {
                     return;
                 }
-                // self.bids.push(order);
-                // self.bids.sort_by_key(|o| o.price);
-                // self.bids.reverse();
-                OrderBook::binary_insert(&mut self.bids, order, true);
+
+                if let Some(price) = self.bids.iter_mut().find(|p| p.amount == order.price) {
+                    price.orders.push(order);
+                } else {
+                    let mut new_price = Price { amount: order.price, orders: Vec::new() };
+                    new_price.orders.push(order);
+                    OrderBook::add_new_price(&mut self.bids, new_price, true);
+                }
             }
 
             OrderType::Sell => {
                 if order.volume == 0 {
                     return;
                 }
-                OrderBook::binary_insert(&mut self.asks, order, false)
-                // self.asks.push(order);
-                // self.asks.sort_by_key(|o| o.price);
+                if let Some(price) = self.asks.iter_mut().find(|p| p.amount == order.price) {
+                    price.orders.push(order);
+                } else {
+                    let mut new_price = Price { amount: order.price, orders: Vec::new() };
+                    new_price.orders.push(order);
+                    OrderBook::add_new_price(&mut self.asks, new_price, false);
+                }
             }
         }
+
+        // Match order immediately after placement
+        self.match_orders()
     }
 
-    pub fn match_orders(&mut self) {
+    fn match_orders(&mut self) {
         while
-            let (Some(best_buy_order), Some(best_sell_order)) = (
+            let (Some(best_buy_price), Some(best_sell_price)) = (
                 self.bids.first_mut(),
                 self.asks.first_mut(),
             )
         {
-            if best_buy_order.price < best_sell_order.price {
+            if best_buy_price.amount < best_sell_price.amount {
                 return;
             }
 
-            println!("Trading Buy {:?} and Sell {:?}", best_buy_order, best_sell_order);
+            println!("\nTrading Buy {:?} and Sell {:?}\n", best_buy_price, best_sell_price);
 
-            if best_buy_order.volume == best_sell_order.volume {
-                self.bids.remove(0);
-                self.asks.remove(0);
-            } else if best_buy_order.volume > best_sell_order.volume {
-                best_buy_order.volume -= best_sell_order.volume;
-                self.asks.remove(0);
+            if best_buy_price.orders[0].volume == best_sell_price.orders[0].volume {
+                best_buy_price.orders.remove(0);
+                best_sell_price.orders.remove(0);
+            } else if best_buy_price.orders[0].volume > best_sell_price.orders[0].volume {
+                best_buy_price.orders[0].volume -= best_sell_price.orders[0].volume;
+                best_sell_price.orders.remove(0);
             } else {
-                best_sell_order.volume -= best_buy_order.volume;
+                best_sell_price.orders[0].volume -= best_buy_price.orders[0].volume;
+                best_buy_price.orders.remove(0);
+            }
+
+            // Clean up empty price orders
+            if best_buy_price.orders.is_empty() {
                 self.bids.remove(0);
+            }
+
+            if best_sell_price.orders.is_empty() {
+                self.asks.remove(0);
             }
         }
     }
 }
 
 fn main() {
-    let buy_order_1 = Order { volume: 10, price: 100, order_type: OrderType::Buy };
-    let buy_order_2 = Order { volume: 10, price: 200, order_type: OrderType::Buy };
-    let buy_order_3 = Order { volume: 10, price: 300, order_type: OrderType::Buy };
-    let buy_order_4 = Order { volume: 10, price: 400, order_type: OrderType::Buy };
-    let buy_order_5 = Order { volume: 10, price: 500, order_type: OrderType::Buy };
+    let buy_order_1 = Order { volume: 10, price: 100, order_type: OrderType::Buy, time: 100001 };
+    let buy_order_2 = Order { volume: 10, price: 200, order_type: OrderType::Buy, time: 100002 };
+    let buy_order_3 = Order { volume: 10, price: 300, order_type: OrderType::Buy, time: 100003 };
+    let buy_order_4 = Order { volume: 10, price: 400, order_type: OrderType::Buy, time: 100004 };
+    let buy_order_5 = Order { volume: 10, price: 500, order_type: OrderType::Buy, time: 100005 };
 
-    let sell_order_1 = Order { volume: 11, price: 550, order_type: OrderType::Sell };
-    let sell_order_2 = Order { volume: 11, price: 450, order_type: OrderType::Sell };
-    let sell_order_3 = Order { volume: 11, price: 350, order_type: OrderType::Sell };
-    let sell_order_4 = Order { volume: 11, price: 250, order_type: OrderType::Sell };
-    let sell_order_5 = Order { volume: 11, price: 150, order_type: OrderType::Sell };
+    let sell_order_1 = Order { volume: 11, price: 550, order_type: OrderType::Sell, time: 200001 };
+    let sell_order_2 = Order { volume: 11, price: 450, order_type: OrderType::Sell, time: 200002 };
+    let sell_order_3 = Order { volume: 11, price: 350, order_type: OrderType::Sell, time: 200003 };
+    let sell_order_4 = Order { volume: 11, price: 250, order_type: OrderType::Sell, time: 200004 };
+    let sell_order_5 = Order { volume: 11, price: 150, order_type: OrderType::Sell, time: 200005 };
 
     let mut order_book = OrderBook::new();
 
@@ -127,8 +154,6 @@ fn main() {
     order_book.place_order(sell_order_3);
     order_book.place_order(sell_order_4);
     order_book.place_order(sell_order_5);
-
-    order_book.match_orders();
 
     println!("{:?}", order_book);
 }
